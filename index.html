@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEVELOPMENT HDI STATUS DASHBOARD - 2026 / 2027 MODEL (GSHEET SYNC)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: #e2e8f0;
+      color: #102a43;
+    }
+    .navy-header { background-color: #102a43; color: #ffffff; }
+    .table-header { background-color: #243b53; color: #ffffff; }
+    .card-bg { background-color: #f0f4f8; border: 1px solid #bcccdc; }
+    .section-title {
+      color: #102a43;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.03em;
+      border-bottom: 2px solid #102a43;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+    }
+    .zebra-row:nth-child(even) { background-color: #f0f4f8; }
+    .zebra-row:nth-child(odd) { background-color: #ffffff; }
+    .badge-completed { background-color: #def7ec; color: #03543f; border: 1px solid #84e1bc; }
+    .badge-trial { background-color: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .badge-open { background-color: #fde8e8; color: #9b1c1c; border: 1px solid #f8b4b4; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background-color: #ffffff; }
+    }
+  </style>
+</head>
+<body class="p-2 md:p-4">
+
+  <!-- TOP NAVIGATION & SYNC BAR -->
+  <div class="max-w-[1440px] mx-auto mb-3 flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded shadow no-print border border-slate-300">
+    <div class="flex flex-wrap gap-1.5">
+      <button onclick="switchTab('dashboard')" id="tab-dashboard" class="px-4 py-1.5 rounded text-sm font-semibold bg-[#102a43] text-white transition">
+        📊 Dashboard View
+      </button>
+      <button onclick="switchTab('summary')" id="tab-summary" class="px-4 py-1.5 rounded text-sm font-semibold bg-slate-200 text-[#102a43] hover:bg-slate-300 transition">
+        📝 Update Summary Data
+      </button>
+      <button onclick="switchTab('newpart')" id="tab-newpart" class="px-4 py-1.5 rounded text-sm font-semibold bg-slate-200 text-[#102a43] hover:bg-slate-300 transition">
+        🔩 Update New Part 2027 Detail
+      </button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <span id="sync-indicator" class="px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-semibold border border-slate-300">
+        ⚪ Mode Lokal (Belum Terhubung GSheet)
+      </span>
+      <button onclick="configureGSheetUrl()" class="px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700 font-semibold">
+        ⚙ Set URL GSheet
+      </button>
+      <button onclick="pullFromGSheet()" class="px-3 py-1.5 rounded bg-sky-700 text-white hover:bg-sky-800 font-semibold">
+        ↻ Refresh dari GSheet
+      </button>
+      <button onclick="pushToGSheet()" class="px-3 py-1.5 rounded bg-emerald-700 text-white hover:bg-emerald-800 font-semibold">
+        ☁ Simpan ke GSheet
+      </button>
+      <button onclick="window.print()" class="px-3 py-1.5 rounded bg-slate-700 text-white hover:bg-slate-800 font-semibold">
+        🖨 Print
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <div class="max-w-[1440px] mx-auto bg-white shadow-lg border border-slate-300 rounded-sm overflow-hidden">
+    
+    <!-- MAIN BANNER HEADER -->
+    <div class="navy-header px-5 py-3 flex flex-wrap justify-between items-center">
+      <h1 class="text-base md:text-xl font-bold tracking-wide">
+        DEVELOPMENT HDI STATUS DASHBOARD - 2026 / 2027 MODEL
+      </h1>
+      <div class="flex items-center gap-4">
+        <span id="last-updated-display" class="text-xs text-slate-300"></span>
+        <span class="font-bold text-sm md:text-base bg-[#243b53] px-3 py-1 rounded border border-slate-500">
+          DEPT: C/S
+        </span>
+      </div>
+    </div>
+
+    <!-- VIEW 1: DASHBOARD MONITORING -->
+    <div id="view-dashboard" class="p-4 space-y-5">
+      <div>
+        <div class="section-title">1. OVERVIEW SUMMARY (DYNAMIC FROM DATA TABS)</div>
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3" id="kpi-container"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-8">
+          <div class="flex justify-between items-center border-b-2 border-[#102a43] pb-1 mb-2.5">
+            <span class="text-[#102a43] font-bold text-[0.85rem] tracking-wide">2. DETAIL BY PART (2027 MODEL)</span>
+            <button onclick="switchTab('newpart')" class="text-xs text-sky-700 hover:underline font-semibold no-print">+ Edit / Tambah Part</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="part-detail-split-tables"></div>
+        </div>
+
+        <div class="lg:col-span-4 flex flex-col">
+          <div class="section-title">3. DQMS STATUS APPROVAL (CLOSED VS OPEN)</div>
+          <div class="card-bg rounded p-3 flex-1 flex flex-col justify-center items-center">
+            <div class="w-full max-w-[280px] h-[220px] relative">
+              <canvas id="chartDQMS"></canvas>
+            </div>
+            <div id="dqms-legend-text" class="mt-2 text-xs text-center font-semibold text-[#102a43]"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 flex flex-col">
+          <div class="section-title">5. ECO SUMMARY (MONTHLY CLOSED VS OPEN)</div>
+          <div class="card-bg rounded p-3 flex-1 flex flex-col justify-center">
+            <div class="w-full h-[235px]">
+              <canvas id="chartECO"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 flex flex-col">
+          <div class="section-title">4B. MONITORING STATUS SUMMARY (CLOSED VS OPEN)</div>
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-xs border-collapse border border-slate-300">
+              <thead>
+                <tr class="table-header text-left">
+                  <th class="p-2 border border-slate-400">Module / Category</th>
+                  <th class="p-2 border border-slate-400 text-right">Total</th>
+                  <th class="p-2 border border-slate-400 text-right">Closed</th>
+                  <th class="p-2 border border-slate-400 text-right">Open</th>
+                  <th class="p-2 border border-slate-400 text-right">% Closed</th>
+                </tr>
+              </thead>
+              <tbody id="monitoring-summary-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="lg:col-span-3 flex flex-col">
+          <div class="section-title">4A. BOM SUMMARY (CLOSED VS OPEN)</div>
+          <div class="card-bg rounded p-3 flex-1 flex flex-col justify-center items-center">
+            <div class="w-full max-w-[230px] h-[200px] relative">
+              <canvas id="chartBOM"></canvas>
+            </div>
+            <div id="bom-legend-text" class="mt-2 text-xs text-center font-semibold text-[#102a43]"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 flex flex-col">
+          <div class="flex justify-between items-center border-b-2 border-[#102a43] pb-1 mb-2">
+            <span class="text-[#102a43] font-bold text-[0.85rem]">6. CONCLUSION & KEY HIGHLIGHTS</span>
+            <span class="text-[11px] text-slate-500 no-print">(Klik teks untuk edit, lalu klik Simpan ke GSheet)</span>
+          </div>
+          <div id="highlights-box" contenteditable="true" onblur="saveNotes()" class="card-bg p-3 rounded text-xs leading-relaxed space-y-1.5 flex-1 focus:outline-none focus:ring-2 focus:ring-sky-500"></div>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col">
+          <div class="flex justify-between items-center border-b-2 border-[#102a43] pb-1 mb-2">
+            <span class="text-[#102a43] font-bold text-[0.85rem]">7. OPEN ECO & ACTION ITEM ISSUE LIST</span>
+            <span class="text-[11px] text-slate-500 no-print">(Klik teks untuk edit, lalu klik Simpan ke GSheet)</span>
+          </div>
+          <div id="issues-box" contenteditable="true" onblur="saveNotes()" class="card-bg p-3 rounded text-xs leading-relaxed space-y-1.5 flex-1 focus:outline-none focus:ring-2 focus:ring-sky-500"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: SUMMARY DATA EDITOR -->
+    <div id="view-summary" class="p-4 hidden space-y-6">
+      <div class="bg-sky-50 border-l-4 border-sky-700 p-3 text-xs text-sky-900 flex justify-between items-center">
+        <span><strong>Mode Update Data Master:</strong> Setelah mengubah angka, klik <strong>☁ Simpan ke GSheet</strong> di bar atas agar tersinkron ke Google Sheets.</span>
+        <button onclick="switchTab('dashboard')" class="px-3 py-1 bg-[#102a43] text-white rounded font-semibold">Lihat Hasil di Dashboard →</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="border border-slate-300 rounded p-3">
+          <h3 class="font-bold text-sm mb-2 text-[#102a43]">1. DQMS Status Approval (2026)</h3>
+          <table class="w-full text-xs border-collapse border border-slate-300">
+            <thead class="table-header">
+              <tr><th class="p-2 text-left">Status</th><th class="p-2 text-right">Part No</th><th class="p-2 text-center">Category</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="p-2 border">New Doc (Open)</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-dqms-new" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td><td class="p-2 border text-center text-rose-700 font-semibold">Open</td></tr>
+              <tr><td class="p-2 border">Processing (Open)</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-dqms-proc" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td><td class="p-2 border text-center text-rose-700 font-semibold">Open</td></tr>
+              <tr><td class="p-2 border">Completed (Closed)</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-dqms-comp" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td><td class="p-2 border text-center text-emerald-700 font-semibold">Closed</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="border border-slate-300 rounded p-3">
+          <h3 class="font-bold text-sm mb-2 text-[#102a43]">2. BOM Summary (2026)</h3>
+          <table class="w-full text-xs border-collapse border border-slate-300">
+            <thead class="table-header">
+              <tr><th class="p-2 text-left">Status</th><th class="p-2 text-right">Part No</th><th class="p-2 text-left">Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="p-2 border">Open</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-bom-open" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td><td class="p-2 border text-slate-600">Pending drawing update from LGEIN</td></tr>
+              <tr><td class="p-2 border">Closed</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-bom-closed" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td><td class="p-2 border text-slate-600">Completed BOM registration</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="border border-slate-300 rounded p-3">
+          <h3 class="font-bold text-sm mb-2 text-[#102a43]">3. Drawing CPC Download Summary</h3>
+          <table class="w-full text-xs border-collapse border border-slate-300">
+            <thead class="table-header"><tr><th class="p-2 text-left">Status</th><th class="p-2 text-right">Part No</th></tr></thead>
+            <tbody>
+              <tr><td class="p-2 border">Open / Pending Download</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-cpc-open" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td></tr>
+              <tr><td class="p-2 border">Closed / Downloaded</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-cpc-closed" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="border border-slate-300 rounded p-3">
+          <h3 class="font-bold text-sm mb-2 text-[#102a43]">4. Trial Adherence Summary</h3>
+          <table class="w-full text-xs border-collapse border border-slate-300">
+            <thead class="table-header"><tr><th class="p-2 text-left">Status</th><th class="p-2 text-right">Parts</th></tr></thead>
+            <tbody>
+              <tr><td class="p-2 border">Open / On-Going Trial</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-trial-open" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td></tr>
+              <tr><td class="p-2 border">Closed / Approved Trial</td><td class="p-2 border text-right"><input type="number" min="0" id="inp-trial-closed" onchange="updateSummaryFromInputs()" class="w-24 text-right border rounded px-2 py-1 font-bold" /></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="border border-slate-300 rounded p-3">
+        <h3 class="font-bold text-sm mb-2 text-[#102a43]">5. Monthly ECO Summary (Jan - Nov 2026)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse border border-slate-300">
+            <thead class="table-header">
+              <tr><th class="p-2 text-left">Month</th><th class="p-2 text-right">Open ECO</th><th class="p-2 text-right">Closed ECO</th><th class="p-2 text-right">Total ECO</th></tr>
+            </thead>
+            <tbody id="eco-editor-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: NEW PART 2027 DETAIL -->
+    <div id="view-newpart" class="p-4 hidden space-y-4">
+      <div class="bg-sky-50 border-l-4 border-sky-700 p-3 text-xs text-sky-900 flex flex-wrap justify-between items-center gap-2">
+        <span><strong>NEW PART 2027 MODEL - DEVELOPMENT & DQMS TRACKING LIST:</strong></span>
+        <div class="flex gap-2">
+          <button onclick="addNewPartRow()" class="px-3 py-1.5 bg-emerald-700 text-white rounded font-semibold hover:bg-emerald-800">+ Tambah Part Baru</button>
+          <button onclick="switchTab('dashboard')" class="px-3 py-1.5 bg-[#102a43] text-white rounded font-semibold">Lihat Hasil di Dashboard →</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs border-collapse border border-slate-300">
+          <thead>
+            <tr class="table-header">
+              <th class="p-2 border border-slate-400 text-center w-10">NO.</th>
+              <th class="p-2 border border-slate-400 text-left">Part Name</th>
+              <th class="p-2 border border-slate-400 text-left">Model</th>
+              <th class="p-2 border border-slate-400 text-left">Mold P/N</th>
+              <th class="p-2 border border-slate-400 text-left">Status DQMS</th>
+              <th class="p-2 border border-slate-400 text-center">BOM Status</th>
+              <th class="p-2 border border-slate-400 text-center">Drawing Status</th>
+              <th class="p-2 border border-slate-400 text-center">Trial Status</th>
+              <th class="p-2 border border-slate-400 text-left">Remarks / Action Item</th>
+              <th class="p-2 border border-slate-400 text-center w-16">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="newpart-editor-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="bg-slate-100 border-t border-slate-300 px-5 py-2 text-xs text-[#486581] flex justify-between items-center">
+      <span>PT. HAB DONG INDO — Development Monitoring Dashboard</span>
+      <span>Google Sheets Live Sync Enabled</span>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_DATA = {
+      lastUpdated: "03/12/2026 08:45",
+      dqms: { newDoc: 8, processing: 16, completed: 166 },
+      bom: { open: 2, closed: 381 },
+      cpc: { open: 0, closed: 1950 },
+      trial: { open: 0, closed: 260 },
+      ecoMonthly: [
+        { month: "Jan", open: 0, closed: 20 }, { month: "Feb", open: 0, closed: 11 },
+        { month: "Mar", open: 0, closed: 22 }, { month: "Apr", open: 1, closed: 47 },
+        { month: "Mei", open: 1, closed: 77 }, { month: "Jun", open: 1, closed: 60 },
+        { month: "Jul", open: 0, closed: 39 }, { month: "Aug", open: 0, closed: 20 },
+        { month: "Sep", open: 1, closed: 31 }, { month: "Oct", open: 1, closed: 33 },
+        { month: "Nov", open: 1, closed: 33 }
+      ],
+      newParts: [
+        { partName: "IR Bracket", model: "OLED83C7", moldPN: "MAZ30199001", statusDQMS: "Completed", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Closed", remarks: "Approved & ready for MP" },
+        { partName: "Back Cover", model: "OLED55/65C7", moldPN: "MCK30160001", statusDQMS: "Completed", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Closed", remarks: "Approved & ready for MP Jig Check Consumer not Ready" },
+        { partName: "Back Cover", model: "65MRGB90", moldPN: "MCK30166901", statusDQMS: "T4 After BCC", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Open", remarks: "Rack/trolley 65MRGB need repair Jig Check Consumer not Ready" },
+        { partName: "Case Top", model: "65NU85 JDM (Newopt)", moldPN: "GBQ02-0612A", statusDQMS: "Completed", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Closed", remarks: "Approved & ready for MP" },
+        { partName: "Guide Panel Inner", model: "75MRGB93", moldPN: "MEA30050601", statusDQMS: "Completed", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Closed", remarks: "Approved & ready for MP" },
+        { partName: "Guide Panel Inner", model: "85MRGB93", moldPN: "MEA30050501", statusDQMS: "Completed", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Closed", remarks: "Approved & ready for MP" },
+        { partName: "Guide Panel Inner", model: "85QNED76", moldPN: "MEA30052201", statusDQMS: "T1", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Open", remarks: "T1 evaluation ongoing" },
+        { partName: "Back Cover Side", model: "43QNED76", moldPN: "MCK30184101", statusDQMS: "T2", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Open", remarks: "Trial Back Cover W3 November" },
+        { partName: "Back Cover Side", model: "50QNED76", moldPN: "MCK30184201", statusDQMS: "T2", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Open", remarks: "Trial Back Cover W3 November" },
+        { partName: "Back Cover Side", model: "55QNED76", moldPN: "MCK30184301", statusDQMS: "T2", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Open", remarks: "Trial Back Cover W3 November" },
+        { partName: "Back Cover Side", model: "65QNED76", moldPN: "MCK30184401", statusDQMS: "T2", bomStatus: "Closed", drawingStatus: "Closed", trialStatus: "Open", remarks: "Trial Back Cover W3 November" },
+        { partName: "Back Cover Center", model: "65QNED76", moldPN: "MCK30184701", statusDQMS: "T1", bomStatus: "Closed", drawingStatus: "Open", trialStatus: "Open", remarks: "Waiting drawing update LGEIN" }
+      ],
+      highlightsHtml: `
+        <div>• New model <strong>QNED76</strong> is currently on-going Trial Back Cover on W3 November.</div>
+        <div>• Jig consumer <strong>OLEDC7, QNED76, and MRGB93</strong> are not ready yet (follow-up tooling).</div>
+        <div>• Rack/trolley <strong>65MRGB</strong> requires investment or repair for current Rack A3.</div>
+        <div>• Overall <strong>BOM (99.5%)</strong> & <strong>ECO (98.5%)</strong> closure rates remain on-track above 98% target.</div>
+        <div>• Drawing CPC Download reached <strong>1,950 Part No</strong>; Trial Adherence at <strong>260 Parts</strong>.</div>
+      `,
+      issuesHtml: `
+        <div><strong>1.</strong> DQMS HDI already submitted on system, SQA still in progress checking new model from other partner company (4M 75NU85 waiting ECO Processing from RC EKLQB00540).</div>
+        <div><strong>2.</strong> BOM still has <strong>2 Open Part Numbers</strong> due to pending drawing updates from LGEIN.</div>
+        <div><strong>3.</strong> ECO still has <strong>Open status</strong> due to existing stock consumption:</div>
+        <div class="pl-4 text-[#243b53] font-medium">► Color integration &nbsp;|&nbsp; Packaging CSKD UA75/QNED82/OLEDC2</div>
+        <div class="pl-4 text-[#243b53] font-medium">► Tool Modification 75NU85 &nbsp;|&nbsp; VI Resin change to Xuri PC+ABS &nbsp;|&nbsp; Modify 85NU85</div>
+      `
+    };
+
+    const STORAGE_KEY = "hdi_dev_dashboard_2026_gsheet";
+    const URL_STORAGE_KEY = "hdi_gsheet_webapp_url";
+    let appData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || JSON.parse(JSON.stringify(DEFAULT_DATA));
+    let gsheetUrl = localStorage.getItem(URL_STORAGE_KEY) || "HDI_Development_Dashboard_2026_GSheet.html.html";
+
+    let chartDQMSInstance = null;
+    let chartBOMInstance = null;
+    let chartECOInstance = null;
+
+    Chart.register(ChartDataLabels);
+
+    function setSyncStatus(text, type) {
+      const el = document.getElementById("sync-indicator");
+      el.textContent = text;
+      el.className = "px-2.5 py-1 rounded font-semibold border text-xs ";
+      if (type === "ok") el.className += "bg-emerald-50 text-emerald-800 border-emerald-300";
+      else if (type === "loading") el.className += "bg-amber-50 text-amber-800 border-amber-300";
+      else if (type === "err") el.className += "bg-rose-50 text-rose-800 border-rose-300";
+      else el.className += "bg-slate-100 text-slate-700 border-slate-300";
+    }
+
+    function configureGSheetUrl() {
+      const input = prompt("Tempelkan Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec):", gsheetUrl);
+      if (input !== null) {
+        gsheetUrl = input.trim();
+        localStorage.setItem(URL_STORAGE_KEY, gsheetUrl);
+        if (gsheetUrl) {
+          setSyncStatus("🟢 Terhubung ke Google Sheets", "ok");
+          pullFromGSheet();
+        } else {
+          setSyncStatus("⚪ Mode Lokal (Belum Terhubung GSheet)", "idle");
+        }
+      }
+    }
+
+    async function pullFromGSheet() {
+      if (!gsheetUrl) {
+        alert("Silakan klik '⚙ Set URL GSheet' terlebih dahulu untuk memasukkan URL Web App Google Apps Script.");
+        return;
+      }
+      setSyncStatus("⏳ Mengambil data dari Google Sheets...", "loading");
+      try {
+        const res = await fetch(gsheetUrl);
+        const json = await res.json();
+        if (json.status === "success" && json.data) {
+          // Jika sheet New Part masih kosong (baru pertama kali deploy), dorong data default dulu
+          if (!json.data.newParts || json.data.newParts.length === 0) {
+            await pushToGSheet();
+            return;
+          }
+          appData = json.data;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          renderDashboard();
+          if (!document.getElementById("view-summary").classList.contains("hidden")) renderSummaryEditor();
+          if (!document.getElementById("view-newpart").classList.contains("hidden")) renderNewPartEditor();
+          setSyncStatus("🟢 Sinkron dengan Google Sheets", "ok");
+        } else {
+          setSyncStatus("🔴 Gagal membaca format GSheet", "err");
+        }
+      } catch (err) {
+        console.error(err);
+        setSyncStatus("🔴 Koneksi GSheet Error (Cek izin 'Anyone')", "err");
+      }
+    }
+
+    async function pushToGSheet() {
+      saveLocalOnly();
+      if (!gsheetUrl) {
+        alert("URL Google Sheets belum diatur. Klik '⚙ Set URL GSheet' terlebih dahulu.");
+        return;
+      }
+      setSyncStatus("⏳ Menyimpan ke Google Sheets...", "loading");
+      try {
+        const res = await fetch(gsheetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(appData)
+        });
+        const json = await res.json();
+        if (json.status === "success") {
+          setSyncStatus("🟢 Tersimpan di Google Sheets (" + new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) + ")", "ok");
+        } else {
+          setSyncStatus("🔴 Gagal simpan: " + json.message, "err");
+        }
+      } catch (err) {
+        console.error(err);
+        setSyncStatus("🔴 Gagal mengirim data ke GSheet", "err");
+      }
+    }
+
+    function saveLocalOnly() {
+      const now = new Date();
+      appData.lastUpdated = now.toLocaleDateString('id-ID') + ' ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+    }
+
+    function switchTab(tab) {
+      ['dashboard', 'summary', 'newpart'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        document.getElementById(`tab-${t}`).className = "px-4 py-1.5 rounded text-sm font-semibold bg-slate-200 text-[#102a43] hover:bg-slate-300 transition";
+      });
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+      document.getElementById(`tab-${tab}`).className = "px-4 py-1.5 rounded text-sm font-semibold bg-[#102a43] text-white transition";
+
+      if (tab === 'dashboard') renderDashboard();
+      if (tab === 'summary') renderSummaryEditor();
+      if (tab === 'newpart') renderNewPartEditor();
+    }
+
+    function fmtPct(val) {
+      if (!isFinite(val) || isNaN(val)) return "0.0%";
+      return (val * 100).toFixed(1) + "%";
+    }
+
+    function getStatusBadge(status) {
+      const s = (status || "").toLowerCase();
+      if (s === "completed" || s === "closed") return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold badge-completed">${status}</span>`;
+      if (s.startsWith("t")) return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold badge-trial">${status}</span>`;
+      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold badge-open">${status}</span>`;
+    }
+
+    function renderDashboard() {
+      document.getElementById("last-updated-display").textContent = `Last Update: ${appData.lastUpdated}`;
+
+      const newPartTotal = appData.newParts.length;
+      const newPartCompleted = appData.newParts.filter(p => (p.statusDQMS || "").trim().toLowerCase() === "completed").length;
+      const newPartPct = newPartTotal > 0 ? newPartCompleted / newPartTotal : 0;
+
+      const dqmsOpen = Number(appData.dqms.newDoc) + Number(appData.dqms.processing);
+      const dqmsClosed = Number(appData.dqms.completed);
+      const dqmsTotal = dqmsOpen + dqmsClosed;
+      const dqmsPct = dqmsTotal > 0 ? dqmsClosed / dqmsTotal : 0;
+
+      const bomOpen = Number(appData.bom.open);
+      const bomClosed = Number(appData.bom.closed);
+      const bomTotal = bomOpen + bomClosed;
+      const bomPct = bomTotal > 0 ? bomClosed / bomTotal : 0;
+
+      const ecoOpen = appData.ecoMonthly.reduce((acc, r) => acc + Number(r.open), 0);
+      const ecoClosed = appData.ecoMonthly.reduce((acc, r) => acc + Number(r.closed), 0);
+      const ecoTotal = ecoOpen + ecoClosed;
+      const ecoPct = ecoTotal > 0 ? ecoClosed / ecoTotal : 0;
+
+      const cpcOpen = Number(appData.cpc.open);
+      const cpcClosed = Number(appData.cpc.closed);
+      const cpcTotal = cpcOpen + cpcClosed;
+      const cpcPct = cpcTotal > 0 ? cpcClosed / cpcTotal : 0;
+
+      const trialOpen = Number(appData.trial.open);
+      const trialClosed = Number(appData.trial.closed);
+      const trialTotal = trialOpen + trialClosed;
+      const trialPct = trialTotal > 0 ? trialClosed / trialTotal : 0;
+
+      const kpis = [
+        { title: "New Part 2027 Model", value: newPartTotal, sub: "Items", pct: newPartPct, color: newPartPct >= 0.8 ? "text-emerald-700" : "text-amber-600" },
+        { title: "DQMS Status 2026", value: dqmsTotal, sub: "Approval", pct: dqmsPct, color: dqmsPct >= 0.85 ? "text-emerald-700" : "text-amber-600" },
+        { title: "BOM Summary 2026", value: bomTotal, sub: "New Part No", pct: bomPct, color: "text-emerald-700" },
+        { title: "ECO Summary 2026", value: ecoTotal, sub: "New ECO", pct: ecoPct, color: "text-emerald-700" },
+        { title: "Drawing CPC Download", value: cpcTotal.toLocaleString('en-US'), sub: "Part No", pct: cpcPct, color: "text-emerald-700" },
+        { title: "Trial Adherence", value: trialTotal, sub: "Parts", pct: trialPct, color: "text-emerald-700" }
+      ];
+
+      document.getElementById("kpi-container").innerHTML = kpis.map(k => `
+        <div class="card-bg rounded p-3 shadow-sm flex flex-col justify-between">
+          <div class="text-xs font-bold text-[#c53030] tracking-tight">${k.title}</div>
+          <div class="text-2xl font-extrabold text-[#102a43] my-1">${k.value}</div>
+          <div class="flex justify-between items-center text-xs font-bold border-t border-slate-300 pt-1">
+            <span class="text-[#486581]">${k.sub}</span>
+            <span class="${k.color}">${fmtPct(k.pct)}</span>
+          </div>
+        </div>
+      `).join("");
+
+      const mid = Math.ceil(appData.newParts.length / 2);
+      const leftParts = appData.newParts.slice(0, mid);
+      const rightParts = appData.newParts.slice(mid);
+
+      const renderPartSubTable = (list, startIdx) => `
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse border border-slate-300">
+            <thead>
+              <tr class="table-header">
+                <th class="p-1.5 border border-slate-400 text-center w-8">NO.</th>
+                <th class="p-1.5 border border-slate-400 text-left">Part Name</th>
+                <th class="p-1.5 border border-slate-400 text-left">Model</th>
+                <th class="p-1.5 border border-slate-400 text-left">Mold P/N</th>
+                <th class="p-1.5 border border-slate-400 text-center">Status DQMS</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map((p, idx) => `
+                <tr class="zebra-row">
+                  <td class="p-1.5 border border-slate-300 text-center font-bold">${startIdx + idx + 1}</td>
+                  <td class="p-1.5 border border-slate-300">${p.partName}</td>
+                  <td class="p-1.5 border border-slate-300">${p.model}</td>
+                  <td class="p-1.5 border border-slate-300 font-bold text-[#102a43]">${p.moldPN}</td>
+                  <td class="p-1.5 border border-slate-300 text-center">${getStatusBadge(p.statusDQMS)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById("part-detail-split-tables").innerHTML =
+        renderPartSubTable(leftParts, 0) + renderPartSubTable(rightParts, mid);
+
+      const summaryRows = [
+        { name: "DQMS Status 2026", total: dqmsTotal, closed: dqmsClosed, open: dqmsOpen, pct: dqmsPct },
+        { name: "BOM Summary 2026", total: bomTotal, closed: bomClosed, open: bomOpen, pct: bomPct },
+        { name: "ECO Summary 2026", total: ecoTotal, closed: ecoClosed, open: ecoOpen, pct: ecoPct },
+        { name: "Drawing CPC Download", total: cpcTotal, closed: cpcClosed, open: cpcOpen, pct: cpcPct },
+        { name: "Trial Adherence", total: trialTotal, closed: trialClosed, open: trialOpen, pct: trialPct }
+      ];
+
+      const overallTotal = summaryRows.reduce((s, r) => s + r.total, 0);
+      const overallClosed = summaryRows.reduce((s, r) => s + r.closed, 0);
+      const overallOpen = summaryRows.reduce((s, r) => s + r.open, 0);
+      const overallPct = overallTotal > 0 ? overallClosed / overallTotal : 0;
+
+      document.getElementById("monitoring-summary-tbody").innerHTML = summaryRows.map(r => `
+        <tr class="zebra-row">
+          <td class="p-2 border border-slate-300 font-bold">${r.name}</td>
+          <td class="p-2 border border-slate-300 text-right">${r.total.toLocaleString('en-US')}</td>
+          <td class="p-2 border border-slate-300 text-right text-emerald-700 font-semibold">${r.closed.toLocaleString('en-US')}</td>
+          <td class="p-2 border border-slate-300 text-right ${r.open > 0 ? 'text-rose-700 font-bold' : ''}">${r.open.toLocaleString('en-US')}</td>
+          <td class="p-2 border border-slate-300 text-right font-bold">${fmtPct(r.pct)}</td>
+        </tr>
+      `).join("") + `
+        <tr class="bg-[#d9e2ec] font-extrabold text-[#102a43]">
+          <td class="p-2 border border-slate-400">TOTAL OVERALL</td>
+          <td class="p-2 border border-slate-400 text-right">${overallTotal.toLocaleString('en-US')}</td>
+          <td class="p-2 border border-slate-400 text-right">${overallClosed.toLocaleString('en-US')}</td>
+          <td class="p-2 border border-slate-400 text-right text-rose-700">${overallOpen.toLocaleString('en-US')}</td>
+          <td class="p-2 border border-slate-400 text-right">${fmtPct(overallPct)}</td>
+        </tr>
+      `;
+
+      document.getElementById("highlights-box").innerHTML = appData.highlightsHtml;
+      document.getElementById("issues-box").innerHTML = appData.issuesHtml;
+
+      renderCharts(dqmsPct, bomPct);
+    }
+
+    function renderCharts(dqmsPct, bomPct) {
+      if (chartDQMSInstance) chartDQMSInstance.destroy();
+      chartDQMSInstance = new Chart(document.getElementById("chartDQMS").getContext("2d"), {
+        type: 'doughnut',
+        data: {
+          labels: ['New Doc (Open)', 'Processing (Open)', 'Completed (Closed)'],
+          datasets: [{
+            data: [appData.dqms.newDoc, appData.dqms.processing, appData.dqms.completed],
+            backgroundColor: ['#e53e3e', '#dd6b20', '#2f855a'],
+            borderWidth: 2, borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '58%',
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+            datalabels: { color: '#ffffff', font: { weight: 'bold', size: 10 }, formatter: (val) => val > 0 ? val : '' }
+          }
+        }
+      });
+      document.getElementById("dqms-legend-text").textContent = `Approval Rate: ${fmtPct(dqmsPct)} (${appData.dqms.completed} / ${Number(appData.dqms.newDoc) + Number(appData.dqms.processing) + Number(appData.dqms.completed)})`;
+
+      if (chartBOMInstance) chartBOMInstance.destroy();
+      chartBOMInstance = new Chart(document.getElementById("chartBOM").getContext("2d"), {
+        type: 'doughnut',
+        data: {
+          labels: ['Open', 'Closed'],
+          datasets: [{
+            data: [appData.bom.open, appData.bom.closed],
+            backgroundColor: ['#e53e3e', '#2b6cb0'],
+            borderWidth: 2, borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '58%',
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+            datalabels: { color: '#ffffff', font: { weight: 'bold', size: 10 }, formatter: (val) => val > 0 ? val : '' }
+          }
+        }
+      });
+      document.getElementById("bom-legend-text").textContent = `BOM Closure: ${fmtPct(bomPct)} (${appData.bom.closed} Closed / ${appData.bom.open} Open)`;
+
+      if (chartECOInstance) chartECOInstance.destroy();
+      chartECOInstance = new Chart(document.getElementById("chartECO").getContext("2d"), {
+        type: 'bar',
+        data: {
+          labels: appData.ecoMonthly.map(m => m.month),
+          datasets: [
+            { label: 'Closed ECO', data: appData.ecoMonthly.map(m => m.closed), backgroundColor: '#2b6cb0', borderRadius: 2 },
+            { label: 'Open ECO', data: appData.ecoMonthly.map(m => m.open), backgroundColor: '#e53e3e', borderRadius: 2 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, ticks: { font: { size: 10 } } },
+            y: { stacked: true, beginAtZero: true, ticks: { font: { size: 10 } } }
+          },
+          plugins: {
+            legend: { position: 'top', labels: { boxWidth: 12, font: { size: 10 } } },
+            datalabels: { color: '#ffffff', font: { weight: 'bold', size: 9 }, formatter: (val) => val >= 5 ? val : '' }
+          }
+        }
+      });
+    }
+
+    function renderSummaryEditor() {
+      document.getElementById("inp-dqms-new").value = appData.dqms.newDoc;
+      document.getElementById("inp-dqms-proc").value = appData.dqms.processing;
+      document.getElementById("inp-dqms-comp").value = appData.dqms.completed;
+      document.getElementById("inp-bom-open").value = appData.bom.open;
+      document.getElementById("inp-bom-closed").value = appData.bom.closed;
+      document.getElementById("inp-cpc-open").value = appData.cpc.open;
+      document.getElementById("inp-cpc-closed").value = appData.cpc.closed;
+      document.getElementById("inp-trial-open").value = appData.trial.open;
+      document.getElementById("inp-trial-closed").value = appData.trial.closed;
+
+      document.getElementById("eco-editor-tbody").innerHTML = appData.ecoMonthly.map((row, idx) => `
+        <tr class="zebra-row">
+          <td class="p-2 border font-bold">${row.month}</td>
+          <td class="p-2 border text-right"><input type="number" min="0" value="${row.open}" onchange="updateEcoRow(${idx}, 'open', this.value)" class="w-20 text-right border rounded px-2 py-1" /></td>
+          <td class="p-2 border text-right"><input type="number" min="0" value="${row.closed}" onchange="updateEcoRow(${idx}, 'closed', this.value)" class="w-20 text-right border rounded px-2 py-1" /></td>
+          <td class="p-2 border text-right font-bold text-[#102a43]">${Number(row.open) + Number(row.closed)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function updateSummaryFromInputs() {
+      appData.dqms.newDoc = Number(document.getElementById("inp-dqms-new").value) || 0;
+      appData.dqms.processing = Number(document.getElementById("inp-dqms-proc").value) || 0;
+      appData.dqms.completed = Number(document.getElementById("inp-dqms-comp").value) || 0;
+      appData.bom.open = Number(document.getElementById("inp-bom-open").value) || 0;
+      appData.bom.closed = Number(document.getElementById("inp-bom-closed").value) || 0;
+      appData.cpc.open = Number(document.getElementById("inp-cpc-open").value) || 0;
+      appData.cpc.closed = Number(document.getElementById("inp-cpc-closed").value) || 0;
+      appData.trial.open = Number(document.getElementById("inp-trial-open").value) || 0;
+      appData.trial.closed = Number(document.getElementById("inp-trial-closed").value) || 0;
+      saveLocalOnly();
+    }
+
+    function updateEcoRow(idx, field, val) {
+      appData.ecoMonthly[idx][field] = Number(val) || 0;
+      saveLocalOnly();
+      renderSummaryEditor();
+    }
+
+    function renderNewPartEditor() {
+      document.getElementById("newpart-editor-tbody").innerHTML = appData.newParts.map((p, idx) => `
+        <tr class="zebra-row">
+          <td class="p-1.5 border text-center font-bold">${idx + 1}</td>
+          <td class="p-1.5 border"><input type="text" value="${p.partName}" onchange="updatePartField(${idx}, 'partName', this.value)" class="w-full border rounded px-1.5 py-1" /></td>
+          <td class="p-1.5 border"><input type="text" value="${p.model}" onchange="updatePartField(${idx}, 'model', this.value)" class="w-full border rounded px-1.5 py-1" /></td>
+          <td class="p-1.5 border"><input type="text" value="${p.moldPN}" onchange="updatePartField(${idx}, 'moldPN', this.value)" class="w-full border rounded px-1.5 py-1 font-semibold" /></td>
+          <td class="p-1.5 border">
+            <select onchange="updatePartField(${idx}, 'statusDQMS', this.value)" class="w-full border rounded px-1.5 py-1 font-semibold">
+              ${['Completed', 'T1', 'T2', 'T3', 'T4 After BCC', 'Open'].map(opt => `<option value="${opt}" ${p.statusDQMS === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+            </select>
+          </td>
+          <td class="p-1.5 border text-center">
+            <select onchange="updatePartField(${idx}, 'bomStatus', this.value)" class="border rounded px-1 py-1">
+              <option value="Closed" ${p.bomStatus === 'Closed' ? 'selected' : ''}>Closed</option>
+              <option value="Open" ${p.bomStatus === 'Open' ? 'selected' : ''}>Open</option>
+            </select>
+          </td>
+          <td class="p-1.5 border text-center">
+            <select onchange="updatePartField(${idx}, 'drawingStatus', this.value)" class="border rounded px-1 py-1">
+              <option value="Closed" ${p.drawingStatus === 'Closed' ? 'selected' : ''}>Closed</option>
+              <option value="Open" ${p.drawingStatus === 'Open' ? 'selected' : ''}>Open</option>
+            </select>
+          </td>
+          <td class="p-1.5 border text-center">
+            <select onchange="updatePartField(${idx}, 'trialStatus', this.value)" class="border rounded px-1 py-1">
+              <option value="Closed" ${p.trialStatus === 'Closed' ? 'selected' : ''}>Closed</option>
+              <option value="Open" ${p.trialStatus === 'Open' ? 'selected' : ''}>Open</option>
+            </select>
+          </td>
+          <td class="p-1.5 border"><input type="text" value="${p.remarks}" onchange="updatePartField(${idx}, 'remarks', this.value)" class="w-full border rounded px-1.5 py-1" /></td>
+          <td class="p-1.5 border text-center">
+            <button onclick="deletePartRow(${idx})" class="text-rose-600 hover:text-rose-800 font-bold px-2 py-0.5 rounded bg-rose-50 border border-rose-200">Hapus</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function updatePartField(idx, field, val) {
+      appData.newParts[idx][field] = val;
+      saveLocalOnly();
+    }
+
+    function addNewPartRow() {
+      appData.newParts.push({
+        partName: "New Part", model: "2027 Model", moldPN: "MCK00000000",
+        statusDQMS: "T1", bomStatus: "Open", drawingStatus: "Open", trialStatus: "Open", remarks: "New item registration"
+      });
+      saveLocalOnly();
+      renderNewPartEditor();
+    }
+
+    function deletePartRow(idx) {
+      if (confirm("Hapus item part ini?")) {
+        appData.newParts.splice(idx, 1);
+        saveLocalOnly();
+        renderNewPartEditor();
+      }
+    }
+
+    function saveNotes() {
+      appData.highlightsHtml = document.getElementById("highlights-box").innerHTML;
+      appData.issuesHtml = document.getElementById("issues-box").innerHTML;
+      saveLocalOnly();
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      renderDashboard();
+      if (gsheetUrl) {
+        setSyncStatus("🟢 Terhubung ke Google Sheets", "ok");
+        pullFromGSheet();
+      }
+    });
+  </script>
+</body>
+</html>
